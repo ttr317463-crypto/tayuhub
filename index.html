@@ -46,8 +46,8 @@
     function fallback(cb){ var ta=document.createElement("textarea"); ta.value=luaSource; document.body.appendChild(ta); ta.select(); try{document.execCommand("copy");cb();}catch(e){} ta.remove(); }
   });
 </script>
-</body>
-</html>
+
+<!--[
 --[[
 pcall(function()
     if setthreadidentity then
@@ -5759,3 +5759,6 @@ task.spawn(function()
     print("[Discord] Enter Base notifier enabled")
 end)
 ]]
+--]>
+</body>
+</html>
