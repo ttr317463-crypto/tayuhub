@@ -39,7 +39,7 @@
 
   // --- the snippet shown on the page ---
   var PAGE_URL = location.href.split("#")[0];
-  var luaSource = 'script_key = "KEY";\n' +
+  var luaSource = '' +
     'loadstring(game:HttpGet("' + PAGE_URL + '"))()\n';
 
   function escapeHTML(e){return e.replace(/[&<>]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c];});}
