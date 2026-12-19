@@ -1,54 +1,3 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Loader | Loadstring</title>
-<style>
-  :root { --bg:#1a1e30; --fg:#fff; --muted:#d1d1d1; --pane:#121626; --pane2:#0f1322; --kw:#569cd6; --str:#ce9178; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:Roboto,Arial,sans-serif; background:var(--bg); color:var(--fg); display:flex; align-items:center; justify-content:center; min-height:100vh; }
-  .container { text-align:center; padding:20px; width:min(900px,92vw); }
-  .brand-text { font-size:18px; font-weight:600; margin-bottom:16px; }
-  .editor { position:relative; text-align:left; border-radius:10px; background:linear-gradient(180deg,var(--pane),var(--pane2)); padding:14px 44px 14px 14px; overflow:auto; box-shadow:inset 0 0 0 1px rgba(255,255,255,.06); }
-  pre { margin:0; white-space:pre; overflow:auto; }
-  code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:14px; line-height:1.5; }
-  .kw { color:var(--kw); font-weight:600; }
-  .str { color:var(--str); }
-  .copy { position:absolute; top:8px; right:8px; border:0; border-radius:8px; background:#2a3150; color:#fff; padding:6px 10px; font-size:12px; cursor:pointer; }
-  .copy:active { transform:scale(.97); }
-  .hint { font-size:12px; color:var(--muted); margin-top:10px; }
-</style>
-</head>
-<body>
-<div class="container">
-  <div class="brand-text">📜 Loadstring</div>
-  <div class="editor">
-    <button class="copy" id="copyBtn">Copy</button>
-    <pre><code id="code"></code></pre>
-  </div>
-  <div class="hint">Contents can not be displayed on browser</div>
-</div>
-
-<script>
-  var PAGE_URL = location.href.split("#")[0];
-  var luaSource = 'loadstring(game:HttpGet("' + PAGE_URL + '"))()\n';
-  function escapeHTML(e){return e.replace(/[&<>]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c];});}
-  function highlightLua(src){
-    var t = escapeHTML(src), reKw = /\b(loadstring|game|HttpGet)\b/g;
-    return t.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,'<span class="str">$&</span>').replace(reKw,'<span class="kw">$1</span>');
-  }
-  document.getElementById("code").innerHTML = highlightLua(luaSource);
-  document.getElementById("copyBtn").addEventListener("click", function(){
-    var btn = this, done = function(){ btn.textContent = "Copied!"; setTimeout(function(){ btn.textContent = "Copy"; }, 900); };
-    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(luaSource).then(done, function(){ fallback(done); }); }
-    else { fallback(done); }
-    function fallback(cb){ var ta=document.createElement("textarea"); ta.value=luaSource; document.body.appendChild(ta); ta.select(); try{document.execCommand("copy");cb();}catch(e){} ta.remove(); }
-  });
-</script>
-
-<!--[
---[[
 pcall(function()
     if setthreadidentity then
         setthreadidentity(8)
@@ -5758,7 +5707,3 @@ task.spawn(function()
 
     print("[Discord] Enter Base notifier enabled")
 end)
-]]
---]>
-</body>
-</html>
