@@ -1,0 +1,449 @@
+-- ============================================================
+-- [追加] AP SPAM（Tayu Hub テーマ統合版）
+-- ============================================================
+task.spawn(function()
+    if _G.__APSpamCleanup then pcall(_G.__APSpamCleanup) end
+
+    local Players = game:GetService("Players")
+    local TextChatService = game:GetService("TextChatService")
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local UserInputService = game:GetService("UserInputService")
+    local TweenService = game:GetService("TweenService")
+    local player = Players.LocalPlayer
+
+    -- 設定（元ソースの値そのまま）
+    local COMMANDS = {
+        ";rocket", ";tiny", ";ragdoll", ";balloon",
+        ";jumpscare", ";morph", ";inverse", ";blind",
+        ";jail",
+    }
+    local CMD_DELAY = 0.2       -- 1人に対するコマンド間隔
+    local PLAYER_STAGGER = 0.5  -- SPAM ALL のプレイヤー間隔
+
+    -- テーマ（Tools パネルと同じ配色）
+    local T = {
+        BG = Color3.fromRGB(10, 10, 12),
+        SURF2 = Color3.fromRGB(22, 22, 26),
+        TEXT = Color3.fromRGB(240, 240, 245),
+        DIM = Color3.fromRGB(150, 150, 160),
+        STROKE = Color3.fromRGB(60, 60, 70),
+        GLOW = Color3.fromRGB(120, 120, 140),
+        ACTIVE1 = Color3.fromRGB(40, 40, 50),
+        HOVER = Color3.fromRGB(52, 28, 84),
+        PRIMARY = Color3.fromRGB(60, 30, 110),
+        PRIMARY_HOVER = Color3.fromRGB(90, 50, 160),
+        PRIMARY_STROKE = Color3.fromRGB(160, 100, 255),
+        STOP = Color3.fromRGB(80, 30, 30),
+    }
+
+    local alive = true
+    local stopRequested = false
+    local allRunning = false
+    local busy = {}
+    local conns = {}
+    local function track(c) conns[#conns + 1] = c return c end
+
+    local function tween(obj, props)
+        TweenService:Create(obj, TweenInfo.new(0.14), props):Play()
+    end
+
+    -- ========== チャット送信 ==========
+    local function sendChat(msg)
+        local ok = pcall(function()
+            local channel = TextChatService.TextChannels:FindFirstChild("RBXGeneral")
+            if channel then
+                channel:SendAsync(msg)
+                return
+            end
+            local remote = ReplicatedStorage:FindFirstChild("SayMessageRequest", true)
+            if remote then
+                remote:FireServer(msg, "All")
+                return
+            end
+            error("no chat channel")
+        end)
+        return ok
+    end
+
+    -- ========== GUI ==========
+    local container = (gethui and gethui()) or game:GetService("CoreGui")
+    for _, parent in ipairs({ container, player:FindFirstChild("PlayerGui") }) do
+        if parent then
+            local old = parent:FindFirstChild("APSpamGui")
+            if old then old:Destroy() end
+        end
+    end
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "APSpamGui"
+    gui.ResetOnSpawn = false
+    gui.IgnoreGuiInset = true
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    gui.DisplayOrder = 999
+    gui.Parent = container
+
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Name = "MainFrame"
+    mainFrame.Size = UDim2.new(0, 240, 0, 300)
+    mainFrame.BackgroundColor3 = T.BG
+    mainFrame.BorderSizePixel = 0
+    mainFrame.Parent = gui
+
+    local savedPos = i and i.Positions and i.Positions.APSpam
+    if savedPos then
+        mainFrame.Position = UDim2.new(savedPos.X, savedPos.OffsetX or 0, savedPos.Y, savedPos.OffsetY or 0)
+    else
+        mainFrame.Position = UDim2.new(0.76, 0, 0.3, 0)
+    end
+
+    if w then pcall(w, mainFrame) end  -- モバイルスケール（既存関数）
+
+    Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 12)
+    local mainStroke = Instance.new("UIStroke", mainFrame)
+    mainStroke.Color = T.STROKE
+    mainStroke.Thickness = 1.2
+    mainStroke.Transparency = 0.25
+    mainStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+    -- タイトルバー（ドラッグ用）
+    local titleBar = Instance.new("Frame", mainFrame)
+    titleBar.Name = "TitleBar"
+    titleBar.Size = UDim2.new(1, 0, 0, 30)
+    titleBar.BackgroundTransparency = 1
+    titleBar.ZIndex = 2
+
+    local titleLabel = Instance.new("TextLabel", titleBar)
+    titleLabel.BackgroundTransparency = 1
+    titleLabel.Size = UDim2.new(1, -20, 1, 0)
+    titleLabel.Position = UDim2.new(0, 10, 0, 0)
+    titleLabel.Font = Enum.Font.GothamBlack
+    titleLabel.Text = "AP SPAM"
+    titleLabel.TextSize = 14
+    titleLabel.TextColor3 = Color3.fromRGB(245, 235, 255)
+    titleLabel.TextXAlignment = Enum.TextXAlignment.Center
+    titleLabel.ZIndex = 2
+
+    local underline = Instance.new("Frame", mainFrame)
+    underline.Size = UDim2.new(0, 80, 0, 1)
+    underline.Position = UDim2.new(0.5, -40, 0, 30)
+    underline.BackgroundColor3 = T.GLOW
+    underline.BackgroundTransparency = 0.15
+    underline.BorderSizePixel = 0
+
+    -- SPAM ALL ボタン
+    local allBtn = Instance.new("TextButton", mainFrame)
+    allBtn.Name = "SpamAllBtn"
+    allBtn.AutoButtonColor = false
+    allBtn.Size = UDim2.new(1, -16, 0, 28)
+    allBtn.Position = UDim2.new(0, 8, 0, 40)
+    allBtn.BackgroundColor3 = T.PRIMARY
+    allBtn.BorderSizePixel = 0
+    allBtn.Text = "SPAM ALL"
+    allBtn.Font = Enum.Font.GothamBold
+    allBtn.TextSize = 11
+    allBtn.TextColor3 = Color3.fromRGB(245, 235, 255)
+    allBtn.ZIndex = 3
+    Instance.new("UICorner", allBtn).CornerRadius = UDim.new(0, 6)
+    local allStroke = Instance.new("UIStroke", allBtn)
+    allStroke.Color = T.PRIMARY_STROKE
+    allStroke.Thickness = 1
+    allStroke.Transparency = 0.25
+    allStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+    local statusLabel = Instance.new("TextLabel", mainFrame)
+    statusLabel.BackgroundTransparency = 1
+    statusLabel.Position = UDim2.new(0, 10, 0, 72)
+    statusLabel.Size = UDim2.new(1, -20, 0, 14)
+    statusLabel.Font = Enum.Font.GothamBold
+    statusLabel.Text = "IDLE"
+    statusLabel.TextSize = 10
+    statusLabel.TextColor3 = T.DIM
+    statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+    statusLabel.ZIndex = 3
+
+    local function setStatus(text) statusLabel.Text = text end
+
+    -- プレイヤー一覧
+    local scroll = Instance.new("ScrollingFrame", mainFrame)
+    scroll.Name = "PlayerList"
+    scroll.Position = UDim2.new(0, 8, 0, 90)
+    scroll.Size = UDim2.new(1, -16, 1, -98)
+    scroll.BackgroundTransparency = 1
+    scroll.BorderSizePixel = 0
+    scroll.ScrollBarThickness = 2
+    scroll.ScrollBarImageColor3 = T.STROKE
+    scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    scroll.ScrollingDirection = Enum.ScrollingDirection.Y
+    scroll.ZIndex = 3
+
+    local layout = Instance.new("UIListLayout", scroll)
+    layout.Padding = UDim.new(0, 4)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    local emptyLabel = Instance.new("TextLabel", mainFrame)
+    emptyLabel.BackgroundTransparency = 1
+    emptyLabel.Position = UDim2.new(0, 8, 0, 100)
+    emptyLabel.Size = UDim2.new(1, -16, 0, 20)
+    emptyLabel.Font = Enum.Font.GothamMedium
+    emptyLabel.Text = "No other players"
+    emptyLabel.TextSize = 10
+    emptyLabel.TextColor3 = T.DIM
+    emptyLabel.Visible = false
+    emptyLabel.ZIndex = 3
+
+    -- ========== スパム本体 ==========
+    local function spamPlayer(name)
+        for _, cmd in ipairs(COMMANDS) do
+            if stopRequested or not alive then return end
+            if not sendChat(cmd .. " " .. name) then
+                setStatus("CHAT SEND FAILED")
+                return
+            end
+            task.wait(CMD_DELAY)
+        end
+    end
+
+    -- アバター画像キャッシュ（userId -> content文字列）
+    local thumbCache = {}
+
+    local function loadAvatar(userId, img)
+        local cached = thumbCache[userId]
+        if cached then
+            img.Image = cached
+            return
+        end
+        task.spawn(function()
+            for _ = 1, 5 do
+                if not alive or not img.Parent then return end
+                local ok, content, isReady = pcall(function()
+                    return Players:GetUserThumbnailAsync(
+                        userId,
+                        Enum.ThumbnailType.HeadShot,
+                        Enum.ThumbnailSize.Size100x100
+                    )
+                end)
+                if ok and content and isReady then
+                    thumbCache[userId] = content
+                    if img.Parent then img.Image = content end
+                    return
+                end
+                task.wait(0.5)
+            end
+        end)
+    end
+
+    local function makePlayerRow(p, order)
+        local name = p.Name
+        local row = Instance.new("Frame")
+        row.Name = "Row_" .. name
+        row.Size = UDim2.new(1, -4, 0, 34)
+        row.BackgroundColor3 = T.SURF2
+        row.BackgroundTransparency = 0.02
+        row.BorderSizePixel = 0
+        row.LayoutOrder = order
+        row.ZIndex = 4
+        row.Parent = scroll
+        Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+        local rowStroke = Instance.new("UIStroke", row)
+        rowStroke.Color = T.STROKE
+        rowStroke.Thickness = 1
+        rowStroke.Transparency = 0.45
+        rowStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+        -- アバター画像（丸型）
+        local avatar = Instance.new("ImageLabel", row)
+        avatar.Name = "Avatar"
+        avatar.Size = UDim2.fromOffset(26, 26)
+        avatar.Position = UDim2.new(0, 6, 0.5, -13)
+        avatar.BackgroundColor3 = T.ACTIVE1
+        avatar.BorderSizePixel = 0
+        avatar.Image = ""
+        avatar.ZIndex = 5
+        Instance.new("UICorner", avatar).CornerRadius = UDim.new(1, 0)
+        local avatarStroke = Instance.new("UIStroke", avatar)
+        avatarStroke.Color = T.GLOW
+        avatarStroke.Thickness = 1
+        avatarStroke.Transparency = 0.35
+        avatarStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        loadAvatar(p.UserId, avatar)
+
+        local nameLabel = Instance.new("TextLabel", row)
+        nameLabel.BackgroundTransparency = 1
+        nameLabel.Position = UDim2.new(0, 38, 0, 0)
+        nameLabel.Size = UDim2.new(1, -104, 1, 0)
+        nameLabel.Font = Enum.Font.GothamBold
+        nameLabel.Text = name
+        nameLabel.TextSize = 11
+        nameLabel.TextColor3 = T.TEXT
+        nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+        nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+        nameLabel.ZIndex = 5
+
+        local btn = Instance.new("TextButton", row)
+        btn.AutoButtonColor = false
+        btn.Size = UDim2.new(0, 56, 0, 22)
+        btn.Position = UDim2.new(1, -62, 0.5, -11)
+        btn.BackgroundColor3 = T.ACTIVE1
+        btn.BorderSizePixel = 0
+        btn.Text = busy[name] and "..." or "SPAM"
+        btn.Font = Enum.Font.GothamBold
+        btn.TextSize = 10
+        btn.TextColor3 = T.TEXT
+        btn.ZIndex = 5
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+        local btnStroke = Instance.new("UIStroke", btn)
+        btnStroke.Color = T.GLOW
+        btnStroke.Thickness = 1
+        btnStroke.Transparency = 0.3
+        btnStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+        row.MouseEnter:Connect(function()
+            tween(row, { BackgroundColor3 = T.HOVER })
+            tween(rowStroke, { Transparency = 0.3 })
+        end)
+        row.MouseLeave:Connect(function()
+            tween(row, { BackgroundColor3 = T.SURF2 })
+            tween(rowStroke, { Transparency = 0.45 })
+        end)
+        btn.MouseEnter:Connect(function() tween(btn, { BackgroundColor3 = T.GLOW }) end)
+        btn.MouseLeave:Connect(function() tween(btn, { BackgroundColor3 = T.ACTIVE1 }) end)
+
+        btn.MouseButton1Click:Connect(function()
+            if busy[name] then return end
+            busy[name] = true
+            btn.Text = "..."
+            setStatus("SPAMMING " .. name)
+            task.spawn(function()
+                spamPlayer(name)
+                busy[name] = nil
+                if btn.Parent then btn.Text = "SPAM" end
+                if alive and not allRunning and next(busy) == nil then
+                    setStatus("IDLE")
+                end
+            end)
+        end)
+    end
+
+    local function refresh(leaving)
+        if not alive then return end
+        for _, child in ipairs(scroll:GetChildren()) do
+            if child:IsA("Frame") then child:Destroy() end
+        end
+        local n = 0
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= player and p ~= leaving then
+                n += 1
+                makePlayerRow(p, n)
+            end
+        end
+        emptyLabel.Visible = (n == 0)
+    end
+
+    -- SPAM ALL / STOP
+    local function setAllBtn(running)
+        if running then
+            allBtn.Text = "STOP"
+            allBtn.BackgroundColor3 = T.STOP
+        else
+            allBtn.Text = "SPAM ALL"
+            allBtn.BackgroundColor3 = T.PRIMARY
+        end
+    end
+
+    allBtn.MouseEnter:Connect(function()
+        if not allRunning then tween(allBtn, { BackgroundColor3 = T.PRIMARY_HOVER }) end
+    end)
+    allBtn.MouseLeave:Connect(function()
+        if not allRunning then tween(allBtn, { BackgroundColor3 = T.PRIMARY }) end
+    end)
+
+    allBtn.MouseButton1Click:Connect(function()
+        if allRunning then
+            stopRequested = true
+            setStatus("STOPPING...")
+            return
+        end
+        allRunning = true
+        stopRequested = false
+        setAllBtn(true)
+        setStatus("SPAMMING ALL")
+
+        task.spawn(function()
+            local pending = 0
+            for _, p in ipairs(Players:GetPlayers()) do
+                if stopRequested or not alive then break end
+                if p ~= player and p.Parent == Players then
+                    pending += 1
+                    task.spawn(function()
+                        spamPlayer(p.Name)
+                        pending -= 1
+                    end)
+                    task.wait(PLAYER_STAGGER)
+                end
+            end
+            while pending > 0 and alive do task.wait(0.1) end
+
+            allRunning = false
+            stopRequested = false
+            if alive then
+                setAllBtn(false)
+                setStatus("IDLE")
+            end
+        end)
+    end)
+
+    track(Players.PlayerAdded:Connect(function() task.defer(refresh) end))
+    track(Players.PlayerRemoving:Connect(function(p) refresh(p) end))
+    refresh()
+
+    -- ========== ドラッグ + 位置保存（マウス/タッチ） ==========
+    local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
+    titleBar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = mainFrame.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                    if i then
+                        i.Positions = i.Positions or {}
+                        i.Positions.APSpam = {
+                            X = mainFrame.Position.X.Scale,
+                            Y = mainFrame.Position.Y.Scale,
+                            OffsetX = mainFrame.Position.X.Offset,
+                            OffsetY = mainFrame.Position.Y.Offset,
+                        }
+                        if U then U() end
+                    end
+                end
+            end)
+        end
+    end)
+    titleBar.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    track(UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            mainFrame.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + delta.X,
+                startPos.Y.Scale, startPos.Y.Offset + delta.Y
+            )
+        end
+    end))
+
+    _G.__APSpamCleanup = function()
+        alive = false
+        stopRequested = true
+        for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+        table.clear(conns)
+        if gui then gui:Destroy() end
+        _G.__APSpamCleanup = nil
+    end
+end)
